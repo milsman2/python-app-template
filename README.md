@@ -48,8 +48,15 @@ python-app-template/
 - **release.yaml**: Creates semantic releases and publishes release tags
 - **ci-cd.yaml**: Top-level pipeline for linting, tests, image builds, scans, and releases
 
-The top-level pipeline runs on pushes, pull requests, and manual dispatches. It also
-supports `workflow_call`, so another workflow can invoke the complete pipeline:
+The top-level pipeline runs on pushes, pull requests, and manual dispatches.
+Pull requests run lint and tests without publishing images or releases. Pushes
+can build and push images; release is eligible on `main` and version tags after
+the image job succeeds. Manual dispatch currently runs checks but skips the image
+and release jobs. Reusable calls use the caller's event context. See
+[GitHub agent operations](docs/github-agent-operations.md) for review guidance,
+workflow limitations, configuration, and cost forecasting.
+
+Another workflow can invoke the pipeline using `workflow_call`:
 
 ```yaml
 jobs:
@@ -74,7 +81,7 @@ jobs:
 
 ### Docker Build Safety Features
 - **Multi-arch builds**: Uses Docker Buildx and QEMU for isolated, reproducible builds across amd64 and arm64
-- **Trivy vulnerability scan**: Automated scan for critical/high OS and library vulnerabilities before release
+- **Trivy vulnerability scan**: Scans for critical/high OS and library vulnerabilities after image push and before release
 - **Buildx isolation**: Ensures builds are run in a clean environment, reducing risk of contamination
 - **Secrets management**: DockerHub credentials and other secrets are handled securely via GitHub Actions
 - **Minimal base image**: Dockerfile uses slim Python base for reduced attack surface
@@ -104,6 +111,8 @@ jobs:
 - Write Google-style docstrings and keep application source type-checkable with mypy.
 - Run `uv run checks` before submitting changes.
 - See [AGENTS.md](AGENTS.md) for repository-specific development instructions.
+- Follow [agent review and merge guidance](docs/github-agent-operations.md) for
+  agent-assisted and other pull requests.
 - Write tests for new features
 - Use modular, reusable workflows
 
