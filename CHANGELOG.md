@@ -2,6 +2,44 @@
 
 <!-- version list -->
 
+## v1.19.7 (2026-12-15)
+
+### Bug Fixes
+
+- Bump anyio from 4.14.2 to 4.15.0
+  ([`248c2c6`](https://github.com/milsman2/python-app-template/commit/248c2c6d3dabb785b94632bcc7a0b0c09407910e))
+
+- Bump astral-sh/setup-uv from 9.0.0 to 10.2.0
+  ([`33fb714`](https://github.com/milsman2/python-app-template/commit/33fb7149166752b5db506beef72ede58ed7a575a))
+
+- Bump coverage from 7.15.4 to 7.16.0
+  ([`d650578`](https://github.com/milsman2/python-app-template/commit/d65057815322de85dfb5ceb81a6a0b5f2ea5b207))
+
+- Bump docker/build-push-action from 7.3.0 to 7.4.0
+  ([`eb8f665`](https://github.com/milsman2/python-app-template/commit/eb8f6653c2c6a7744ecd0bbe72887551817e4bbe))
+
+- Bump docker/setup-buildx-action from 4.3.0 to 4.4.1
+  ([`6044c03`](https://github.com/milsman2/python-app-template/commit/6044c034a6e0a5d9fdfb1881f3a704343bbeff82))
+
+- Bump docker/setup-qemu-action from 4.3.0 to 4.4.0
+  ([`4d73ed8`](https://github.com/milsman2/python-app-template/commit/4d73ed8055bb6f243319b2a318df2a17af63c989))
+
+- Bump platformdirs from 4.11.5 to 4.11.7
+  ([`cbeeead`](https://github.com/milsman2/python-app-template/commit/cbeeeade9358973fd09c800a10ba1dcb86f4b0d9))
+
+- Bump python-semantic-release/publish-action from 10.6.2 to 10.7.0
+  ([`404ca4d`](https://github.com/milsman2/python-app-template/commit/404ca4d4fd6c0b032fac662fefbe41b1eebf5f52))
+
+- Bump ruff from 0.16.5 to 0.16.6
+  ([`4ced78f`](https://github.com/milsman2/python-app-template/commit/4ced78f2241299d5495e4f642deb9b5d8bdd46dc))
+
+- Bump uv from 0.12.7 to 0.12.9
+  ([`489c07e`](https://github.com/milsman2/python-app-template/commit/489c07e1d8afb6b28d9f784022e24f4f70a4cb06))
+
+- Update all uv
+  ([`458c866`](https://github.com/milsman2/python-app-template/commit/458c8664feb89b72d7aa077e16510414357a084c))
+
+
 ## v1.19.6 (2026-09-06)
 
 
