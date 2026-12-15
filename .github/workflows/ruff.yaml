@@ -37,7 +37,11 @@ jobs:
       - name: Install dependencies
         run: uv sync --locked
 
-      - name: Run Ruff
-        run: |
-          uv run ruff check src
-          uv run ruff check tests
+      - name: Run Ruff lint checks
+        run: uv run ruff check .
+
+      - name: Verify Ruff formatting
+        run: uv run ruff format --check .
+
+      - name: Run mypy
+        run: uv run mypy src

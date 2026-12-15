@@ -49,10 +49,10 @@ def fetch_hourly_forecast_from_api(
     client = client or weather_client
 
     try:
-        data = fetch_weather_point_data(lat, lon, client)
-        forecast_url = data.properties.forecast_hourly
-        data = client.get_json(forecast_url)
-        return ForecastFeature.model_validate(data)
+        point_data = fetch_weather_point_data(lat, lon, client)
+        forecast_url = point_data.properties.forecast_hourly
+        forecast_data = client.get_json(forecast_url)
+        return ForecastFeature.model_validate(forecast_data)
     except (NetworkError, ServiceError) as exc:
         raise AppError("Weather API request failed") from exc
     except ValidationError as exc:

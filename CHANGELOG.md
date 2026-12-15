@@ -2,6 +2,12 @@
 
 <!-- version list -->
 
+## Unreleased
+
+### Changed
+
+- Consolidate Python linting, formatting, import sorting, and type checking under Ruff and mypy, with uv-managed development dependencies.
+
 ## v1.19.7 (2026-12-15)
 
 ### Bug Fixes
