@@ -2,6 +2,19 @@
 
 <!-- version list -->
 
+## v1.20.0 (2026-12-15)
+
+### Chores
+
+- Standardize Python tooling
+  ([`730dbc7`](https://github.com/milsman2/python-app-template/commit/730dbc7f3c8dc2033331b98805ec7de27a9ad92b))
+
+### Features
+
+- Improve agent governance and cost guidance
+  ([`af5a9ce`](https://github.com/milsman2/python-app-template/commit/af5a9ce348d2e8f4d58221e8c337790183178be5))
+
+
 ## Unreleased
 
 ### Changed
