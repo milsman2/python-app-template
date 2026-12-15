@@ -99,7 +99,7 @@ class CustomHTTPClient:
 
         if not response.is_success:
             logger.error(
-                "HTTP error status code: {}," "response body: {}",
+                "HTTP error status code: {},response body: {}",
                 response.status_code,
                 response.text,
             )

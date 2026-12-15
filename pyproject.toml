@@ -6,10 +6,7 @@ readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
     "apscheduler>=3.11.2",
-    "black>=26.3.1",
-    "coverage>=7.13.2",
     "httpx>=0.28.1",
-    "isort>=8.0.1",
     "loguru>=0.7.3",
     "pathlib>=1.0.1",
     "prometheus-client>=0.24.1",
@@ -17,9 +14,14 @@ dependencies = [
     "pydantic-extra-types>=2.11.0",
     "pydantic-settings>=2.12.0",
     "pyfiglet>=1.0.4",
-    "pylint-pydantic>=0.4.1",
-    "pytest>=9.0.2",
     "rich>=14.3.2",
+]
+
+[dependency-groups]
+dev = [
+    "coverage>=7.13.2",
+    "mypy>=1.19.1",
+    "pytest>=9.0.2",
     "ruff>=0.15.6",
 ]
 
@@ -52,6 +54,7 @@ omit = ["tests/*"]
 [tool.ruff]
 line-length = 88
 exclude = ["__pycache__", "build", "dist", ".venv"]
+target-version = "py313"
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "C", "B", "I", "N", "D", "UP", "T", "A"]
@@ -60,5 +63,16 @@ ignore = []
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["F401"]
 
-[tool.black]
-target-version = ['py313']
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.format]
+quote-style = "double"
+
+[tool.mypy]
+python_version = "3.13"
+files = ["src"]
+
+[[tool.mypy.overrides]]
+module = ["apscheduler.*"]
+ignore_missing_imports = true

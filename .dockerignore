@@ -54,7 +54,6 @@ Thumbs.db
 # ===============================
 .ruff_cache/
 .mypy_cache/
-.isort_cache/
 
 # ===============================
 # Node (just in case)

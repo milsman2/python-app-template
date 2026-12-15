@@ -33,13 +33,16 @@ python-app-template/
 - **pyfiglet**: ASCII art for synthwave look
 - **pydantic**: Data validation and settings
 - **httpx**: HTTP requests
+- **uv**: Dependency and environment management
+- **Ruff**: Linting, isort-style import sorting, and Black-compatible formatting
+- **mypy**: Static type checking
 - **pytest**: Testing
-- **ruff, black, isort**: Linting and formatting
+- **coverage**: Test coverage reporting
 
 ## CI/CD & Workflows
 
 - **cache-uv-build.yaml**: Reusable workflow for warming the uv dependency cache
-- **ruff.yaml**: Lints code for style and quality
+- **ruff.yaml**: Checks lint, formatting, and types with Ruff and mypy
 - **pytest.yaml**: Runs unit tests and reports coverage
 - **docker-build-and-scan.yaml**: Reusable multi-architecture Docker build and Trivy vulnerability scan
 - **release.yaml**: Creates semantic releases and publishes release tags
@@ -89,14 +92,18 @@ jobs:
 
 ## Getting Started
 1. Clone the repo
-2. Install dependencies: `uv sync`
-3. Run tests: `uv run pytest`
-4. Run app: `uv run src/sample_python_app/main.py`
+2. Install uv, then synchronize dependencies (including development tools): `uv sync`
+3. Run lint, formatting, type checks, and tests with coverage: `uv run checks`
+4. Run tests only: `uv run pytest`
+5. Run app: `uv run src/sample_python_app/main.py`
 	- Data loading and business logic are now handled via the service layer and data_loader module
-5. Build Docker: `docker build -t python-app-template .`
+6. Build Docker: `docker build -t python-app-template .`
 
 ## Contributing
-- Follow PEP8 and use ruff, black, isort
+- Use Ruff for linting, isort-style import sorting, and Black-compatible formatting.
+- Write Google-style docstrings and keep application source type-checkable with mypy.
+- Run `uv run checks` before submitting changes.
+- See [AGENTS.md](AGENTS.md) for repository-specific development instructions.
 - Write tests for new features
 - Use modular, reusable workflows
 

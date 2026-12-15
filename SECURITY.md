@@ -2,20 +2,19 @@
 
 ## Supported Versions
 
-Use this section to tell people about which versions of your project are
-currently being supported with security updates.
+Security updates are provided for the current `1.19.x` release line.
+Older release lines are unsupported; upgrade to the latest release to receive
+security fixes.
 
 | Version | Supported          |
 | ------- | ------------------ |
-| 5.1.x   | :white_check_mark: |
-| 5.0.x   | :x:                |
-| 4.0.x   | :white_check_mark: |
-| < 4.0   | :x:                |
+| 1.19.x  | :white_check_mark: |
+| < 1.19  | :x:                |
 
 ## Reporting a Vulnerability
 
-Use this section to tell people how to report a vulnerability.
-
-Tell them where to go, how often they can expect to get an update on a
-reported vulnerability, what to expect if the vulnerability is accepted or
-declined, etc.
+Please report vulnerabilities privately using
+[GitHub's vulnerability reporting form](https://github.com/milsman2/python-app-template/security/advisories/new).
+Do not disclose vulnerabilities in public issues. Include the affected
+versions, impact, and steps needed to reproduce the issue. Maintainers will
+review the report and coordinate a fix and disclosure with the reporter.
