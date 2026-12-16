@@ -45,9 +45,11 @@ Review the workflow diff and run
 `actionlint .github/workflows/ci-cd.yaml .github/workflows/ruff.yaml .github/workflows/pytest.yaml`
 against the proposed files. Run `uv run checks` locally too. If changed workflow
 behavior needs an execution test, use a separately reviewed test branch or
-isolated test repository with non-production credentials and a caller referencing
-the proposed workflow revision; never run untrusted PR code with privileged
-events or production publishing secrets.
+isolated test repository with non-production publishing credentials and a caller
+referencing the proposed workflow revision. Test branches can publish to the
+normal registry if checks pass and production credentials are available, so
+publish only to an isolated registry or non-production account. Never run
+untrusted PR code with privileged events or production publishing secrets.
 
 As of 2026-12-15, a successful PR run reported `lint / ruff-lint` and
 `test / unit-test-coverage`. Before an administrator configures required checks,
@@ -66,18 +68,25 @@ jobs succeed, the intended job eligibility is:
 | Push to non-main branch | Yes | Yes | No |
 | Push to `main` or matching `v*.*.*` tag | Yes | Yes | Eligible |
 | Manual dispatch | Yes | No | No: image job is skipped |
-| Reusable call from PR | Yes | No | No |
+| Reusable call with a PR read-only token | Lint/test reusable jobs can run; no write release | No | No |
 | Reusable call from push | Yes | Yes | Eligible on `main` or a `v` tag |
 
 Release eligibility does not guarantee a release: job success and semantic
 release decisions still apply. The image workflow pushes an image **before**
-scanning it; a failed scan prevents subsequent release but does not undo that
-push. A reusable call uses the caller's event context, so check the caller's
-event and ref rather than assuming a `workflow_call` event name.
+scanning it. The initial SHA-tagged image is scanned before the GitHub release
+is created. The later version-tagged image is rebuilt and pushed, then scanned
+again before a failed scan is allowed to affect the release result; a failed
+scan does not undo an image push. A reusable call uses the caller's event
+context, so check the caller's event and ref rather than assuming a
+`workflow_call` event name.
 
 These are static checks, not live executions of each event. Fork approval,
 secrets availability, caller permissions, actual required-check names, and
 publishing or release outcomes must be verified in a safe GitHub test environment.
+Reusable callers limited to `contents: read` may fail validation at the nested
+`release.yaml` job before lint or tests run because that reusable workflow
+requests `contents: write`. For read-only PR callers, invoke `ruff.yaml` and
+`pytest.yaml` directly instead of widening repository permissions.
 
 ## Configuration inventory
 
@@ -123,6 +132,11 @@ usage, and budgets. Record only non-sensitive findings and the inspection date.
   the current lint and test checks. Consider dismissing stale approvals and
   requiring review of the most recent push. Confirm exact check names and sources
   from a current run; a skipped or missing check needs investigation.
+- Before enforcing PRs on `main`, account for the release identity:
+  `release.yaml` uses `GITHUB_TOKEN` to let Python Semantic Release push the
+  generated version commit directly to `main`. Document and test either a
+  narrowly scoped release identity with an explicitly audited ruleset bypass or
+  a flow that routes the version commit through a reviewed PR.
 - Restrict bypass to necessary, named administrators or emergency actors; audit
   bypass use and document an emergency procedure. Verify inherited rules and
   any conflicts before enabling the ruleset.
@@ -167,9 +181,15 @@ rates. Calculate:
    rates. Under the current organization credit model, subtract the shared
    monthly pool once and multiply positive excess credits by the credit rate.
    Include chat, CLI, cloud agent, and other relevant AI usage in that total
-   rather than charging the same session twice. Individual allowances and
-   legacy premium-request accounts have different rules: use the applicable
-   per-user allowance, request multipliers, reset date, and overage rate instead.
+   rather than charging the same session twice.
+
+   Keep individual credit-based forecasts separate from legacy
+   premium-request forecasts. Current individual plans meter token-based AI
+   credits and include base credits plus any applicable flex allotment, while
+   legacy accounts use premium-request multipliers and request allowances.
+   Do not apply an individual request multiplier to credit usage or subtract
+   organization credits from an individual account. Use the applicable
+   per-user allowance, reset date, overage rate, and billing model instead.
 3. **Actions and sandbox compute:** add eligible usage times the applicable
    runner or sandbox rate, then subtract the shared included compute **dollar**
    allowance once per billing period. Standard GitHub-hosted runner usage in
