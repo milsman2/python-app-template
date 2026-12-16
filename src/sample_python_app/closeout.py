@@ -335,8 +335,22 @@ class Closeout:
         if version != CODEGRAPH_VERSION:
             raise CloseoutError(f"Installed unexpected CodeGraph version: {version}")
 
+    def reject_deleted_python(self, scope: list[str]) -> None:
+        """Block when deleted Python files lack deletion-aware graph evidence."""
+        deleted_python = [
+            name
+            for name in scope
+            if name.endswith(".py") and not (self.root / name).is_file()
+        ]
+        if deleted_python:
+            raise CloseoutError(
+                "Deleted Python files need deletion-aware CodeGraph impact evidence: "
+                + ", ".join(sorted(deleted_python))
+            )
+
     def graph(self, scope: list[str]) -> str:
         """Refresh stale graphs and verify coverage before generating review context."""
+        self.reject_deleted_python(scope)
         executable = self.graph_executable()
         version = self.run([executable, "version"]).stdout.strip()
         if version != CODEGRAPH_VERSION:
@@ -502,7 +516,7 @@ class Closeout:
         raise CloseoutError("Missing/ambiguous PR template; select one in repository.")
 
     def body(self, packet: Packet, review: Review, title: str) -> str:
-        """Keep the template and append only evidence-backed workflow checkboxes."""
+        """Keep generated evidence in a compact, managed block after the template."""
         commands = "\n".join(
             f"- `{' '.join(result.argv)}` — "
             f"{'passed' if result.returncode == 0 else 'failed'}"
@@ -512,27 +526,12 @@ class Closeout:
         )
         limitations = "\n".join(f"- {item}" for item in review.limitations)
         template = self.template().rstrip()
-        details = {
-            "Summary": title,
-            "Agent involvement": (
-                "Copilot performed explicit local code and documentation review; "
-                "independent human approval is still required."
-            ),
-            "Validation and limitations": (
-                commands
-                + "\n\n"
-                + (limitations or "No additional review limitations recorded.")
-            ),
-        }
-        for heading, text in details.items():
-            marker = f"## {heading}\n"
-            template = template.replace(marker, marker + "\n" + text + "\n", 1)
         return (
             template
             + f"\n\n{START}\n## Closeout evidence\n\n"
-            + f"Summary: {title}\n\n"
+            + f"Summary: {title}\n"
             + "Agent involvement: explicit local code and documentation review; "
-            + "not independent human approval.\n\n"
+            + "not independent human approval.\n"
             + f"Base: `{packet.base}`; head: `{packet.committed_head}`.\n\n"
             + commands
             + "\n\n"
@@ -549,12 +548,49 @@ class Closeout:
             + f"{END}\n"
         )
 
+    def remove_legacy_details(self, existing: str) -> str:
+        """Remove exact generated details duplicated outside an older managed block."""
+        if START not in existing or END not in existing:
+            return existing
+        managed = existing.split(START, 1)[1].split(END, 1)[0]
+        summary = re.search(r"^Summary: (.+)$", managed, re.M)
+        commands = re.search(
+            r"^Base: [^\n]+\n\n(.*?)\n\n- \[x\] Latest observed main incorporated$",
+            managed,
+            re.M | re.S,
+        )
+        limitations = re.search(
+            r"^Limitations:\n(.*?)\n- Feature-branch pushes can trigger "
+            r"image publishing; closeout does not bypass review rules or merge\.$",
+            managed,
+            re.M | re.S,
+        )
+        legacy_limitations = limitations[1].strip() if limitations else ""
+        if legacy_limitations == "- No additional review limitations recorded.":
+            legacy_limitations = "No additional review limitations recorded."
+        details = [
+            ("Summary", summary[1] if summary else ""),
+            (
+                "Agent involvement",
+                "Copilot performed explicit local code and documentation review; "
+                "independent human approval is still required.",
+            ),
+            (
+                "Validation and limitations",
+                (commands[1].strip() + "\n\n" + legacy_limitations)
+                if commands and legacy_limitations
+                else "",
+            ),
+        ]
+        for heading, generated in details:
+            if not generated:
+                continue
+            inserted = f"## {heading}\n\n{generated}\n\n"
+            existing = existing.replace(inserted, f"## {heading}\n\n", 1)
+        return existing
+
     def publish(self, packet: Packet, review: Review, title: str) -> str:
-        """Push once and create/update the matching PR without replacing prose."""
-        self.git("push", "--", self.remote, f"HEAD:refs/heads/{packet.branch}")
-        remote = self.git("ls-remote", "--", self.remote, f"refs/heads/{packet.branch}")
-        if remote.split()[0:1] != [packet.committed_head]:
-            raise CloseoutError("Remote head differs after push; inspect before retry.")
+        """Preflight the PR before pushing or changing its body."""
         prefix = ["gh", "pr"]
         prs = json.loads(
             self.run(
@@ -570,18 +606,21 @@ class Closeout:
                     "--state",
                     "all",
                     "--json",
-                    "number,body,url,state",
+                    "number,body,url,state,isCrossRepository",
                 ]
             ).stdout
         )
+        prs = [pr for pr in prs if not pr["isCrossRepository"]]
         if len(prs) > 1:
             raise CloseoutError("Multiple matching PRs; inspect before retry.")
         if prs and prs[0]["state"] != "OPEN":
             raise CloseoutError("Matching PR is closed/merged; inspect before retry.")
         generated = self.body(packet, review, title)
+        existing = ""
         if prs:
             existing = prs[0]["body"]
             if START in existing and END in existing:
+                existing = self.remove_legacy_details(existing)
                 block = generated[generated.index(START) :]
                 existing = re.sub(
                     re.escape(START) + r".*?" + re.escape(END),
@@ -596,6 +635,13 @@ class Closeout:
                 )
             else:
                 existing += "\n\n" + generated[generated.index(START) :]
+
+        self.git("push", "--", self.remote, f"HEAD:refs/heads/{packet.branch}")
+        remote = self.git("ls-remote", "--", self.remote, f"refs/heads/{packet.branch}")
+        if remote.split()[0:1] != [packet.committed_head]:
+            raise CloseoutError("Remote head differs after push; inspect before retry.")
+
+        if prs:
             self.run(
                 prefix
                 + [

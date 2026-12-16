@@ -57,27 +57,32 @@ def github_response(root, state, argv):
     if argv[1] == "api":
         return json.dumps(state["rules"])
     if argv[2] == "list":
+        state["list_args"] = argv
         return json.dumps(state["prs"])
     if argv[2] == "create":
-        state["prs"].append(
-            {
-                "number": 1,
-                "url": "https://github.com/example/project/pull/1",
-                "state": "OPEN",
-                "body": argv[argv.index("--body") + 1],
-            }
-        )
-        return state["prs"][0]["url"]
+        pr = {
+            "number": len(state["prs"]) + 1,
+            "url": f"https://github.com/example/project/pull/{len(state['prs']) + 1}",
+            "state": "OPEN",
+            "isCrossRepository": False,
+            "body": argv[argv.index("--body") + 1],
+        }
+        state["prs"].append(pr)
+        state["published_pr"] = pr
+        return pr["url"]
     if argv[2] == "edit":
-        state["prs"][0]["body"] = argv[argv.index("--body") + 1]
+        pr = next(pr for pr in state["prs"] if not pr["isCrossRepository"])
+        pr["body"] = argv[argv.index("--body") + 1]
+        state["published_pr"] = pr
     if argv[2] == "view":
+        pr = state["published_pr"]
         return json.dumps(
             {
                 "headRefOid": git(root, "rev-parse", "HEAD"),
                 "baseRefName": "main",
                 "headRefName": "feature/test",
                 "state": "OPEN",
-                "url": state["prs"][0]["url"],
+                "url": pr["url"],
             }
         )
     return ""
@@ -102,7 +107,9 @@ def workflow(tmp_path, monkeypatch):
     (root / "README.md").write_text("# Example\n")
     (root / ".github").mkdir()
     (root / ".github/pull_request_template.md").write_text(
-        "## Summary\n\n<!-- Motivation -->\n\n## Validation and limitations\n\n"
+        "## Summary\n\n<!-- Motivation -->\n\n"
+        "## Agent involvement\n\n<!-- Agent contributions -->\n\n"
+        "## Validation and limitations\n\n<!-- Checks -->\n\n"
         "- [ ] Human reviewed complete diff\n"
     )
     git(root, "add", ".")
@@ -188,11 +195,51 @@ def test_prepare_submit_and_retry_preserve_template(workflow):
     assert "- [ ] Human reviewed complete diff" in body
     assert "`uv run checks` — passed" in body
     assert "- [x] Full uv checks passed" in body
+    closeout_body = body.split("<!-- closeout:start -->", 1)[1].split(
+        "<!-- closeout:end -->", 1
+    )[0]
+    assert closeout_body.count("\n- [") == 6
+    assert "## Summary\n\n<!-- Motivation -->" in body
     state["prs"][0]["body"] = "Maintainer note\n\n" + body
+    state["prs"][0]["body"] = state["prs"][0]["body"].replace(
+        "## Summary\n\n<!-- Motivation -->",
+        "## Summary\n\nUpdate example\n\n<!-- Motivation -->",
+    )
+    state["prs"][0]["body"] = state["prs"][0]["body"].replace(
+        "## Agent involvement\n\n<!-- Agent contributions -->",
+        "## Agent involvement\n\n"
+        "Copilot performed explicit local code and documentation review; "
+        "independent human approval is still required.\n\n"
+        "<!-- Agent contributions -->",
+    )
+    state["prs"][0]["body"] = state["prs"][0]["body"].replace(
+        "## Validation and limitations\n\n<!-- Checks -->",
+        "## Validation and limitations\n\n"
+        "- `uv run checks` — passed\n"
+        "- `uv run checks` — passed\n\n"
+        "No additional review limitations recorded.\n\n<!-- Checks -->",
+    )
     tool.submit("docs: update", "Update example")
     assert git(tool.root, "rev-parse", "HEAD") == head
     assert len(state["prs"]) == 1
     assert state["prs"][0]["body"].startswith("Maintainer note")
+    assert (
+        "## Summary\n\nUpdate example\n\n<!-- Motivation -->"
+        not in state["prs"][0]["body"]
+    )
+    assert (
+        "## Agent involvement\n\n"
+        "Copilot performed explicit local code and documentation review;"
+        not in state["prs"][0]["body"]
+    )
+    assert (
+        "## Validation and limitations\n\n"
+        "- `uv run checks` — passed\n"
+        "- `uv run checks` — passed\n\n"
+        "No additional review limitations recorded.\n\n<!-- Checks -->"
+        not in state["prs"][0]["body"]
+    )
+    assert "<!-- Checks -->" in state["prs"][0]["body"]
 
 
 @pytest.mark.parametrize("missing", ["code", "document", "candidate", "findings"])
@@ -439,6 +486,14 @@ def test_missing_python_graph_coverage_blocks(workflow):
         tool.prepare(["new.py"])
 
 
+def test_deleted_python_files_block_without_impact_evidence(workflow):
+    """A missing file cannot be silently omitted from CodeGraph review."""
+    tool, _ = workflow
+    with pytest.raises(CloseoutError, match="deletion-aware.*deleted.py"):
+        tool.graph(["deleted.py"])
+    assert not any(result.argv[0] == "codegraph" for result in tool.commands)
+
+
 def test_current_graph_is_reused_without_contending_with_writer(workflow):
     """A fresh MCP-maintained index needs no exclusive rebuild."""
     tool, _ = workflow
@@ -495,6 +550,59 @@ def test_closed_pr_is_not_duplicated(workflow):
     with pytest.raises(CloseoutError, match="closed/merged"):
         tool.submit("docs: update", "Update")
     assert len(state["prs"]) == 1
+
+
+def test_closed_pr_is_rejected_before_branch_push(workflow):
+    """Known unusable PR state is detected before publishing the branch."""
+    tool, state = workflow
+    change(tool)
+    packet = tool.prepare(["README.md"])
+    reviewed(tool, packet)
+    state["prs"] = [
+        {
+            "number": 7,
+            "url": "https://github.com/example/project/pull/7",
+            "state": "CLOSED",
+            "isCrossRepository": False,
+            "body": "Existing closed PR",
+        }
+    ]
+
+    with pytest.raises(CloseoutError, match="closed/merged"):
+        tool.submit("docs: update", "Update example")
+
+    assert not git(tool.root, "ls-remote", "origin", "refs/heads/feature/test")
+    assert not any(result.argv[:2] == ["git", "push"] for result in tool.commands)
+
+
+def test_fork_pr_with_matching_branch_is_not_updated(workflow):
+    """A same-name fork PR is not mistaken for this repository's PR."""
+    tool, state = workflow
+    change(tool)
+    packet = tool.prepare(["README.md"])
+    reviewed(tool, packet)
+    fork_body = "Do not replace this fork PR body."
+    state["prs"] = [
+        {
+            "number": 4,
+            "url": "https://github.com/contributor/project/pull/4",
+            "state": "OPEN",
+            "isCrossRepository": True,
+            "body": fork_body,
+        }
+    ]
+
+    assert tool.submit("docs: update", "Update example").endswith("/pull/2")
+
+    assert state["prs"][0]["body"] == fork_body
+    assert state["prs"][1]["isCrossRepository"] is False
+    assert "--json" in state["list_args"]
+    assert any("isCrossRepository" in arg for arg in state["list_args"])
+    assert not any(
+        result.argv[2] == "edit"
+        for result in tool.commands
+        if result.argv[:2] == ["gh", "pr"]
+    )
 
 
 def advance_main(tool, tmp_path, content=None):
