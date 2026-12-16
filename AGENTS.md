@@ -16,3 +16,10 @@
 
 - Never commit credentials, tokens, or other secrets.
 - Follow [SECURITY.md](SECURITY.md) for supported versions and private vulnerability reporting.
+
+## Closing Changes
+
+- Use the project `closeout-change` skill and `uv run closeout` stages described in [GitHub agent operations](docs/github-agent-operations.md#local-closing-workflow).
+- Always run the complete `uv run checks`, even for documentation-only changes. CodeGraph context does not replace tests or semantic review.
+- Review this file against current source, configuration, entry points, and validation commands on every closeout. Correct stale guidance rather than merely checking a box.
+- Select changed files explicitly, incorporate the latest remote main, and complete the candidate-bound code and Markdown reviews before submission. Never hide unrelated work, force-push, approve your own output, or merge automatically.

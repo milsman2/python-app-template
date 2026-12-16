@@ -15,11 +15,11 @@ A modern, modular Python application template with robust CI/CD, best practices,
 ```
 python-app-template/
 ├── src/sample_python_app/
-│   ├── core/         # Core logic: config, logging, display (thin wrappers)
+│   ├── app/          # Runner, scheduler, and metrics lifecycle
+│   ├── core/         # Configuration, logging, and metrics
 │   ├── models/       # Data models (Pydantic)
 │   ├── ui/           # Terminal UI (synthwave)
-│   ├── data_loader/  # Data loader module (API logic)
-│   ├── services/     # Service layer (business logic, imports data loader)
+│   ├── services/     # HTTP client and data_loader API logic
 │   └── main.py       # Entry point
 ├── tests/            # Unit tests
 ├── data/             # Sample data
@@ -62,15 +62,18 @@ Another workflow can invoke the pipeline using `workflow_call`:
 jobs:
   ci-cd:
     uses: milsman2/python-app-template/.github/workflows/ci-cd.yaml@main
+    with:
+      UV_VERSION: "0.12.7"
+      PYTHON_VERSION: "3.13"
     permissions:
       contents: write
     secrets: inherit
 ```
 
-The calling repository must provide the `UV_VERSION`, `PYTHON_VERSION`,
-`DOCKER_USERNAME`, and `DOCKER_REPOSITORY` repository or organization variables used
-by the pipeline. Docker image publishing additionally requires the inherited
-`DOCKERHUB_TOKEN` secret.
+The calling repository can override `UV_VERSION` and `PYTHON_VERSION` through
+workflow inputs or variables; the pipeline supplies defaults. Docker image
+publishing requires `DOCKER_USERNAME` and `DOCKER_REPOSITORY` variables and the
+inherited `DOCKERHUB_TOKEN` secret.
 
 Use the write-enabled pipeline only for trusted pushes on refs that are eligible
 for a release. GitHub can reject the full reusable pipeline before any job starts
@@ -95,14 +98,14 @@ jobs:
 - **Buildx isolation**: Ensures builds are run in a clean environment, reducing risk of contamination
 - **Secrets management**: DockerHub credentials and other secrets are handled securely via GitHub Actions
 - **Minimal base image**: Dockerfile uses slim Python base for reduced attack surface
-- **No root user**: (Recommended) Run containers as non-root for extra safety (customize Dockerfile as needed)
+- **No root user**: The runtime image runs as the `nonroot` user
 
 ## Python Best Practices
 - **src layout**: Prevents import shadowing, enables clean packaging
 - **pyproject.toml**: Modern build system, dependency management
 - **Type hints**: Static analysis, clarity
 - **Logging**: Traceability for inputs, API calls, UI rendering
-- **Modularization**: UI logic in dedicated module, core as thin wrappers, data loader and service layer separated for clarity and maintainability
+- **Modularization**: Dedicated UI, app lifecycle, core configuration, and service modules
 - **Testing**: pytest for unit and integration tests
 - **CI/CD**: Automated lint, test, build, scan, release
 - **Multi-arch Docker**: Builds for amd64 and arm64
@@ -112,9 +115,30 @@ jobs:
 2. Install uv, then synchronize dependencies (including development tools): `uv sync`
 3. Run lint, formatting, type checks, and tests with coverage: `uv run checks`
 4. Run tests only: `uv run pytest`
-5. Run app: `uv run src/sample_python_app/main.py`
-	- Data loading and business logic are now handled via the service layer and data_loader module
+5. Run app: `uv run sample-python-app`
+   - Starts a persistent scheduler and a metrics server on port 8000.
+   - Fetches weather every minute and displays astronomical/forecast data once per day.
 6. Build Docker: `docker build -t python-app-template .`
+
+## Closing a change
+
+Use the project `closeout-change` Copilot skill, or follow the local
+[closing workflow](docs/github-agent-operations.md#local-closing-workflow).
+The command always runs the full uv checks, prepares local CodeGraph context,
+and requires explicit code and Markdown review (including `AGENTS.md`) before
+committing, pushing, and opening or updating a PR. It never approves or merges.
+
+```sh
+git switch -c feature/my-change
+uv run closeout setup  # Only when compatible CodeGraph is missing
+uv run closeout prepare --files README.md
+# Read .closeout/packet.json and complete .closeout/review.json.
+uv run closeout submit --message "docs: update guidance" --title "Update guidance"
+```
+
+Select every changed file explicitly, including both sides of renames. Separate
+unrelated changes first; the command never hides or discards them. Feature-branch
+pushes can trigger the existing Docker publishing workflow.
 
 ## Contributing
 - Use Ruff for linting, isort-style import sorting, and Black-compatible formatting.

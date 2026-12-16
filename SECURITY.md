@@ -2,14 +2,14 @@
 
 ## Supported Versions
 
-Security updates are provided for the current `1.19.x` release line.
+Security updates are provided for the current `1.20.x` release line.
 Older release lines are unsupported; upgrade to the latest release to receive
 security fixes.
 
 | Version | Supported          |
 | ------- | ------------------ |
-| 1.19.x  | :white_check_mark: |
-| < 1.19  | :x:                |
+| 1.20.x  | :white_check_mark: |
+| < 1.20  | :x:                |
 
 ## Reporting a Vulnerability
 
