@@ -10,11 +10,17 @@ from pathlib import Path
 import httpx
 
 from sample_python_app.app.scheduler import start_scheduler
-from sample_python_app.models import WeatherPointDataFeature
+from sample_python_app.models import ForecastFeature, WeatherPointDataFeature
+from sample_python_app.ui import display_astronomical_data
 
 
-def test_display_with_sample_file(capsys):
+def test_display_with_sample_file(capsys, monkeypatch):
     """Test display of astronomical data from sample file."""
+
+    def reject_request(*args, **kwargs):
+        raise AssertionError("Sample display test must not make HTTP requests")
+
+    monkeypatch.setattr(httpx.Client, "request", reject_request)
     sample_path = (
         Path(__file__).parent.parent
         / "data"
@@ -26,8 +32,10 @@ def test_display_with_sample_file(capsys):
     model = WeatherPointDataFeature.model_validate(data)
     astro = model.properties.astronomical_data
     assert astro.sunrise is not None
-    # Use scheduler in test mode to avoid infinite loop
-    start_scheduler(test_mode=True)
+    forecast_path = sample_path.parent / "forecast_hourly_sample.json"
+    with open(forecast_path, encoding="utf-8") as f:
+        forecast = ForecastFeature.model_validate(json.load(f))
+    display_astronomical_data(astro, forecast)
     out = capsys.readouterr().out
     # Check for synthwave dashboard box-drawing header
     assert "Synthwave" in out

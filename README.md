@@ -70,10 +70,10 @@ jobs:
     secrets: inherit
 ```
 
-The calling repository can override `UV_VERSION` and `PYTHON_VERSION` through
-workflow inputs or variables; the pipeline supplies defaults. Docker image
-publishing requires `DOCKER_USERNAME` and `DOCKER_REPOSITORY` variables and the
-inherited `DOCKERHUB_TOKEN` secret.
+For reusable calls, set the `UV_VERSION` and `PYTHON_VERSION` inputs explicitly
+to override the pipeline defaults; repository variables alone do not override
+those input defaults. Docker image publishing requires `DOCKER_USERNAME` and
+`DOCKER_REPOSITORY` variables and the inherited `DOCKERHUB_TOKEN` secret.
 
 Use the write-enabled pipeline only for trusted pushes on refs that are eligible
 for a release. GitHub can reject the full reusable pipeline before any job starts
