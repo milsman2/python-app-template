@@ -2,6 +2,44 @@
 
 <!-- version list -->
 
+## v1.21.0 (2026-12-16)
+
+### Bug Fixes
+
+- Fill closeout PR template sections
+  ([`604d68f`](https://github.com/milsman2/python-app-template/commit/604d68fc34a7686f6582cdf8326a7f0e013fcf83))
+
+- Harden closeout publication safeguards
+  ([`9fdfa40`](https://github.com/milsman2/python-app-template/commit/9fdfa405e7d959042163b2c1fd7e14fbb9bb29a2))
+
+- Roll back closeout PR description format
+  ([`a83b173`](https://github.com/milsman2/python-app-template/commit/a83b1736872ddcd31dddad0296ba06530bdbd176))
+
+### Documentation
+
+- Address PR 92 review feedback
+  ([`c59fcc3`](https://github.com/milsman2/python-app-template/commit/c59fcc32d3fdda7586560e78b9d297be6b2b8efd))
+
+- Archive deterministic closeout change
+  ([`438181a`](https://github.com/milsman2/python-app-template/commit/438181a0dfd2678323c4b308a5b2e611b1e36c76))
+
+- Clarify follow-up review feedback
+  ([`2d73853`](https://github.com/milsman2/python-app-template/commit/2d738538984c1a850fdcf2caf7f3b6ba901b8c9b))
+
+- Clarify reusable workflow inputs
+  ([`098be70`](https://github.com/milsman2/python-app-template/commit/098be706c99e81c6150ccf666f033bc33fadbdbe))
+
+### Features
+
+- Add deterministic change closeout
+  ([`76fd4c0`](https://github.com/milsman2/python-app-template/commit/76fd4c09823a09429f1e9d59320f5222305701af))
+
+### Testing
+
+- Avoid network in sample display test
+  ([`44b6bb0`](https://github.com/milsman2/python-app-template/commit/44b6bb007cb3d0e32b4657c1b94d56231f926da5))
+
+
 ## v1.20.0 (2026-12-15)
 
 ### Chores
