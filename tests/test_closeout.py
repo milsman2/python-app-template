@@ -221,8 +221,8 @@ def test_prepare_submit_and_retry_preserve_template(workflow):
     assert (
         "## Summary\n\nUpdate example\n\n<!-- Motivation -->" in state["prs"][0]["body"]
     )
-    assert "<!-- closeout:start -->" not in state["prs"][0]["body"]
-    assert "<!-- closeout:end -->" not in state["prs"][0]["body"]
+    assert "<!-- closeout:start -->" in state["prs"][0]["body"]
+    assert "<!-- closeout:end -->" in state["prs"][0]["body"]
     assert "<!-- Checks -->" in state["prs"][0]["body"]
 
 

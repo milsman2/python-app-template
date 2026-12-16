@@ -293,10 +293,23 @@ class Closeout:
         """Include all tracked files and selected additions in the candidate."""
         return sorted(set(self.files("ls-files", "-z")) | set(selected))
 
-    def fingerprint(self, base: str, selected: list[str], branch: str) -> str:
+    def live_scope(self, base: str, selected: list[str]) -> list[str]:
+        """Recompute the exact base-to-HEAD scope plus explicit selected paths."""
+        return sorted(
+            set(selected)
+            | set(self.files("diff", "--name-only", "--no-renames", "-z", base, "HEAD"))
+        )
+
+    def fingerprint(
+        self,
+        base: str,
+        selected: list[str],
+        branch: str,
+        scope: list[str] | None = None,
+    ) -> str:
         """Hash the full candidate, file modes, base, branch, and selected scope."""
         digest = hashlib.sha256()
-        digest.update(json.dumps([base, branch, selected]).encode())
+        digest.update(json.dumps([base, branch, selected, scope or []]).encode())
         for name in self.inventory(selected):
             path = self.root / name
             if path.is_symlink() or not path.resolve().is_relative_to(self.root):
@@ -335,22 +348,37 @@ class Closeout:
         if version != CODEGRAPH_VERSION:
             raise CloseoutError(f"Installed unexpected CodeGraph version: {version}")
 
-    def reject_deleted_python(self, scope: list[str]) -> None:
-        """Block when deleted Python files lack deletion-aware graph evidence."""
+    def reject_deleted_python(self, scope: list[str], base: str | None = None) -> None:
+        """Allow verified base revisions to supply deletion-aware impact evidence."""
         deleted_python = [
             name
             for name in scope
             if name.endswith(".py") and not (self.root / name).is_file()
         ]
-        if deleted_python:
+        unevidenced = []
+        for name in deleted_python:
+            revision = base or "HEAD"
+            result = self.run(
+                ["git", "cat-file", "-e", f"{revision}:{name}"], required=False
+            )
+            if result.returncode:
+                unevidenced.append(name)
+        if unevidenced:
             raise CloseoutError(
                 "Deleted Python files need deletion-aware CodeGraph impact evidence: "
-                + ", ".join(sorted(deleted_python))
+                + ", ".join(sorted(unevidenced))
             )
 
-    def graph(self, scope: list[str]) -> str:
+    def graph_affected(self, executable: str, scope: list[str]) -> None:
+        """Collect deletion-aware impact evidence for every scoped path."""
+        if scope:
+            self.run(
+                [executable, "affected", *scope, "--path", str(self.root), "--json"]
+            )
+
+    def graph(self, scope: list[str], base: str | None = None) -> str:
         """Refresh stale graphs and verify coverage before generating review context."""
-        self.reject_deleted_python(scope)
+        self.reject_deleted_python(scope, base)
         executable = self.graph_executable()
         version = self.run([executable, "version"]).stdout.strip()
         if version != CODEGRAPH_VERSION:
@@ -407,6 +435,7 @@ class Closeout:
             )
         else:
             self.run([executable, "files", "--path", str(self.root), "--json"])
+            self.graph_affected(executable, scope)
         return version
 
     def checks(self, scope: list[str]) -> None:
@@ -436,7 +465,7 @@ class Closeout:
         self.checks(scope)
         self.guard_selection(selected)
         documents = inspect_documents(self.root, self.inventory(selected))
-        graph_version = self.graph(scope)
+        graph_version = self.graph(scope, base)
         rules = self.run(["gh", "api", f"repos/{repository}/rules/branches/main"])
         packet = Packet(
             root=str(self.root),
@@ -447,7 +476,7 @@ class Closeout:
             head=self.git("rev-parse", "HEAD"),
             selected=selected,
             scope=scope,
-            candidate=self.fingerprint(base, selected, branch),
+            candidate=self.fingerprint(base, selected, branch, scope),
             documents=documents,
             commands=self.commands,
             graph_version=graph_version,
@@ -498,8 +527,17 @@ class Closeout:
         head = self.git("rev-parse", "HEAD")
         if head != (packet.committed_head or packet.head):
             raise CloseoutError("HEAD changed; prepare and review again.")
-        if self.fingerprint(packet.base, packet.selected, packet.branch) != (
-            packet.candidate
+        live_scope = self.live_scope(packet.base, packet.selected)
+        if live_scope != packet.scope:
+            raise CloseoutError("Packet scope changed; prepare and review again.")
+        if (
+            self.fingerprint(
+                packet.base,
+                packet.selected,
+                packet.branch,
+                live_scope,
+            )
+            != packet.candidate
         ):
             raise CloseoutError("Candidate content changed; prepare and review again.")
         if not self.ancestor(packet.base):
@@ -525,6 +563,30 @@ class Closeout:
             or result.argv[0] in {"actionlint", "openspec"}
         )
         limitations = "\n".join(f"- {item}" for item in review.limitations)
+        uv_passed = any(
+            result.argv[:3] == ["uv", "run", "checks"] for result in self.commands
+        )
+        actionlint_passed = any(
+            result.argv[0] == "actionlint" for result in self.commands
+        )
+        openspec_passed = any(result.argv[0] == "openspec" for result in self.commands)
+        actionlint_applicable = any(
+            name.startswith(".github/workflows/") for name in packet.scope
+        )
+        openspec_applicable = any(name.startswith("openspec/") for name in packet.scope)
+        checklist = (
+            "### Closeout checklist\n\n"
+            f"- [{'x' if uv_passed else ' '}] Full uv checks passed\n"
+            "- "
+            f"[{'x' if actionlint_passed or not actionlint_applicable else ' '}] "
+            "Applicable actionlint validation passed\n"
+            "- "
+            f"[{'x' if openspec_passed or not openspec_applicable else ' '}] "
+            "Applicable OpenSpec validation passed\n"
+            "- [x] Candidate CodeGraph review completed\n"
+            "- [x] Candidate documentation review completed\n"
+            "- [ ] Independent human approval"
+        )
         template = self.template().rstrip()
         details = {
             "Summary": title,
@@ -536,15 +598,23 @@ class Closeout:
                 commands
                 + "\n\n"
                 + (limitations or "No additional review limitations recorded.")
+                + "\n\n"
+                + checklist
             ),
         }
         for heading, text in details.items():
             marker = f"## {heading}\n"
             template = template.replace(marker, marker + "\n" + text + "\n", 1)
-        return template
+        return f"{START}\n{template}\n{END}"
 
     def fill_template(self, existing: str, generated: str) -> str:
         """Fill empty template sections while preserving maintainer-authored prose."""
+        existing = existing.strip()
+        generated = generated.replace(START, "").replace(END, "").strip()
+        if not re.search(r"(?m)^## ", existing):
+            if existing:
+                return existing + "\n\n" + generated
+            return generated
         headings = ("Summary", "Agent involvement", "Validation and limitations")
         for heading in headings:
             heading_marker = f"## {heading}"
@@ -554,18 +624,78 @@ class Closeout:
             )
             existing_match = re.search(pattern, existing)
             generated_match = re.search(pattern, generated)
-            if not existing_match or not generated_match:
+            if not generated_match:
+                continue
+            if not existing_match:
+                existing = (
+                    existing.rstrip() + "\n\n" + generated_match[0].strip() + "\n"
+                )
                 continue
             current = re.sub(r"<!--.*?-->", "", existing_match[1], flags=re.S).strip()
-            if current:
+            if heading == "Validation and limitations" or not current:
+                replacement = (
+                    heading_marker + "\n\n" + generated_match[1].strip() + "\n"
+                )
+            else:
                 continue
-            replacement = heading_marker + "\n\n" + generated_match[1].strip() + "\n"
             existing = (
                 existing[: existing_match.start()]
                 + replacement
                 + existing[existing_match.end() :]
             )
         return existing
+
+    def validate_managed_markers(self, body: str) -> None:
+        """Require exactly one correctly ordered pair when closeout markers exist."""
+        start_count = body.count(START)
+        end_count = body.count(END)
+        if start_count or end_count:
+            if start_count != 1 or end_count != 1:
+                raise CloseoutError(
+                    "PR body has duplicate closeout markers; reconcile it before push."
+                )
+            if body.find(START) > body.find(END):
+                raise CloseoutError(
+                    "PR body has reversed closeout markers; reconcile it before push."
+                )
+
+    def reconcile_existing_body(self, existing: str, generated: str) -> str:
+        """Replace generated evidence and preserve prose outside the managed block."""
+        self.validate_managed_markers(existing)
+        if START in existing and END in existing:
+            start = existing.find(START)
+            end = existing.find(END) + len(END)
+            outside = (existing[:start] + existing[end:]).strip()
+            generated_template = generated.replace(START, "").replace(END, "").strip()
+            if outside:
+                return outside + "\n\n" + START + "\n" + generated_template + "\n" + END
+            return START + "\n" + generated_template + "\n" + END
+        filled = self.fill_template(existing, generated)
+        filled = filled.replace(START, "").replace(END, "").strip()
+        return START + "\n" + filled + "\n" + END
+
+    def validate_push_destinations(self, packet: Packet) -> None:
+        """Ensure fetch and effective push URLs cannot publish to another repository."""
+        urls = [self.git("remote", "get-url", self.remote)]
+        result = self.run(
+            ["git", "remote", "get-url", "--push", "--all", self.remote],
+            required=False,
+        )
+        if result.returncode == 0:
+            urls.extend(
+                line.strip() for line in result.stdout.splitlines() if line.strip()
+            )
+        pattern = re.compile(
+            r"(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)"
+            r"([\w.-]+/[\w.-]+?)(?:\.git)?/?"
+        )
+        for url in urls:
+            match = pattern.fullmatch(url)
+            if match and match[1] != packet.repository:
+                raise CloseoutError(
+                    f"Remote fetch/push repository mismatch: {url}; "
+                    f"expected {packet.repository}."
+                )
 
     def publish(self, packet: Packet, review: Review, title: str) -> str:
         """Preflight the PR before pushing or changing its body."""
@@ -597,16 +727,9 @@ class Closeout:
         existing = ""
         if prs:
             existing = prs[0]["body"]
-            if START in existing and END in existing:
-                existing = re.sub(
-                    r"\n*\s*" + re.escape(START) + r".*?" + re.escape(END),
-                    "",
-                    existing,
-                    count=1,
-                    flags=re.S,
-                ).rstrip()
-            existing = self.fill_template(existing, generated)
+            existing = self.reconcile_existing_body(existing, generated)
 
+        self.validate_push_destinations(packet)
         self.git("push", "--", self.remote, f"HEAD:refs/heads/{packet.branch}")
         remote = self.git("ls-remote", "--", self.remote, f"refs/heads/{packet.branch}")
         if remote.split()[0:1] != [packet.committed_head]:
@@ -681,7 +804,7 @@ class Closeout:
             raise CloseoutError("Remote main advanced; prepare and review again.")
         self.checks(packet.scope)
         self.verify_candidate(packet)
-        self.graph(packet.scope)
+        self.graph(packet.scope, packet.base)
         self.verify_candidate(packet)
         documents = inspect_documents(self.root, self.inventory(packet.selected))
         if documents != packet.documents:

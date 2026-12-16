@@ -62,6 +62,9 @@ Another workflow can invoke the pipeline using `workflow_call`:
 jobs:
   ci-cd:
     uses: milsman2/python-app-template/.github/workflows/ci-cd.yaml@main
+    with:
+      UV_VERSION: "0.12.7"
+      PYTHON_VERSION: "3.13"
     permissions:
       contents: write
     secrets: inherit
