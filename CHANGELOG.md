@@ -15,12 +15,6 @@
   ([`af5a9ce`](https://github.com/milsman2/python-app-template/commit/af5a9ce348d2e8f4d58221e8c337790183178be5))
 
 
-## Unreleased
-
-### Changed
-
-- Consolidate Python linting, formatting, import sorting, and type checking under Ruff and mypy, with uv-managed development dependencies.
-
 ## v1.19.7 (2026-12-15)
 
 ### Bug Fixes

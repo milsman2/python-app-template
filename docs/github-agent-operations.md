@@ -92,22 +92,23 @@ requests `contents: write`. For read-only PR callers, invoke `ruff.yaml` and
 
 ## Configuration inventory
 
-Read-only inspection on **2026-12-15** found:
+Read-only inspection refreshed on **2026-12-15 at 18:34 CST** found:
 
 | Area | Observed state | Evidence |
 | --- | --- | --- |
 | Repository | Public; default branch `main` | Repository API |
-| Rulesets | Repository ruleset `no-direct-main` is active; effective `main` rules returned deletion and non-fast-forward restrictions | Rulesets and branch-rules APIs |
+| Rulesets | `no-direct-main` is active on the default branch; blocks deletion/force pushes and requires a PR, one approval, and lint/test checks | Rulesets and branch-rules APIs |
 | Branch protection | The separate branch-protection API returned 404; this does not mean rulesets are absent | Branch-protection API |
 | Actions policy | Actions enabled; allowed actions reported as `all` | Actions permissions API |
 | Workflows | PR lint and tests; push image build/scan; conditional release | [Pipeline](../.github/workflows/ci-cd.yaml) and reusable workflow files |
 | Local agent context | Repository instructions in [AGENTS.md](../AGENTS.md), Copilot instructions, and OpenSpec skills exist | Version-controlled files |
 
-The effective rules returned did not include PR review or status-check
-requirements. Do not infer bypass permissions or future enforcement from the
-ruleset name. Organization or enterprise rules, bypass actors, Copilot feature
-availability and policies, licensing, budgets, and actual billing are **unknown**;
-local agent instruction files do not prove cloud-agent access is enabled.
+The rules dismiss stale approvals and require approval of the latest push.
+Required checks are `lint / ruff-lint` and `test / unit-test-coverage`, bound to
+the GitHub Actions integration. Up-to-date branches and resolved review threads
+are not required. This ruleset has no bypass actors. Organization or enterprise
+policy, Copilot availability, licensing, budgets, and actual billing remain
+**unknown**; local instructions do not prove cloud-agent access is enabled.
 
 An authorized administrator can refresh the repository evidence without
 changing settings:
@@ -134,11 +135,13 @@ usage, and budgets. Record only non-sensitive findings and the inspection date.
   the current lint and test checks. Consider dismissing stale approvals and
   requiring review of the most recent push. Confirm exact check names and sources
   from a current run; a skipped or missing check needs investigation.
-- Before enforcing PRs on `main`, account for the release identity:
+- With PRs enforced on `main`, account for the release identity:
   `release.yaml` uses `GITHUB_TOKEN` to let Python Semantic Release push the
   generated version commit directly to `main`. Document and test either a
   narrowly scoped release identity with an explicitly audited ruleset bypass or
   a flow that routes the version commit through a reviewed PR.
+  The `v1.20.0` release succeeded before the PR requirement was enabled; the
+  direct release push has not been verified under the stricter rules.
 - Protecting `main` alone does not gate publishing. Restrict both publishing
   jobs and Docker Hub credentials or tokens to reviewed refs and environments;
   test branches and open PRs must not have access to the normal production
@@ -160,6 +163,61 @@ of required reviews, rulesets, Actions features, and Copilot controls depends on
 the account plan, repository visibility, and administrative permissions. Test
 changes in an appropriate environment and obtain approval before modifying
 account-level configuration.
+
+## Local closing workflow
+
+The `closeout-change` project skill drives `uv run closeout`; the command handles
+Git, complete checks, graph context, evidence validation, and PR submission.
+It does not decide that arbitrary prose is fresh or supply human approval.
+Use it only for a completed change you intend to submit for review.
+
+1. Start on a feature branch. Select all intended changed file paths literally,
+   including deletions and both sides of renames. Separate unrelated staged,
+   working, and untracked files first. Closeout refuses mixed work rather than
+   stashing, resetting, force-pushing, or staging everything.
+2. Run `uv run closeout setup` only if compatible CodeGraph is missing. This
+   installs `@colbymchenry/codegraph@1.6.7` into ignored `.closeout/tools/` using
+   npm. It does not run the interactive/global agent installer or grant agent
+   permissions. Existing verified CodeGraph can be reused. CLI invocations set
+   `CODEGRAPH_TELEMETRY=0`; npm setup requires network access.
+3. Run `uv run closeout prepare --files README.md AGENTS.md` with your actual
+   selection. It fetches remote main and verifies ancestry. If merging main
+   requires a clean tree, commit selected work explicitly or authorize
+   `--checkpoint-message "chore: checkpoint change"`, then reprepare.
+   Resolve merge conflicts manually; no automatic stash/reset/rebase is used.
+4. Read `.closeout/packet.json`: complete `uv run checks` results, applicable
+   actionlint/OpenSpec results, local graph context, Markdown findings, source
+   evidence paths, current GitHub rules, and candidate identity. CodeGraph reuses
+   a verified current index, refreshing it only when stale, and checks its engine,
+   completion, and changed Python coverage. It does not stop another live writer.
+   Its dirty-tree `status --strict` is not used as a precommit gate.
+   MCP `codegraph_explore` can supplement the recorded CLI review context.
+5. Review code behavior and every inventoried Markdown document, especially
+   unchanged `AGENTS.md`, against source/configuration. Historical archives and
+   release records need contextual review, not wholesale rewriting. Local link,
+   supported-version, command, and path checks are bounded; ambiguous prose and
+   external claims require explicit judgment. Missing GitHub evidence blocks
+   preparation instead of masquerading as verified settings.
+6. Correct actionable findings and reprepare. Fill `.closeout/review.json` without
+   changing its `candidate`: a nonempty `code.summary`, each document's `summary`,
+   honest `findings`, and any `limitations`. All unresolved findings block submit.
+   This is an agent's assessment, not independent human approval. Evidence hashes
+   prevent accidental stale reuse; they are not tamper-proof reviewer authentication.
+7. Run `uv run closeout submit --message "docs: update guidance" --title "Update guidance"`.
+   Submit reruns the full checks even for docs-only changes, verifies the exact
+   reviewed content, fetches main again, commits selected files with attribution,
+   pushes normally, and creates or updates the PR against main. Template headings,
+   comments, and human checkboxes remain intact; a separate completed-task checklist
+   records workflow evidence. Commit-hook changes or advanced main require a new
+   prepare/review. Existing PR prose is preserved.
+
+If publication fails, inspect the local packet, remote head, and existing PR,
+then retry submit without force-pushing. A successful commit is recorded before
+network writes, so retry can resume without another commit. Stop at the verified
+PR URL; do not merge, bypass branch rules, or enable automation implicitly.
+Branch pushes can trigger image publishing independently of an open PR, so use
+only authorized branches/credentials. Test the tool against isolated remotes,
+not an unsolicited production publishing branch.
 
 ## Forecasting GitHub costs
 
