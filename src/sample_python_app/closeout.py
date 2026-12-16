@@ -543,6 +543,30 @@ class Closeout:
             template = template.replace(marker, marker + "\n" + text + "\n", 1)
         return template
 
+    def fill_template(self, existing: str, generated: str) -> str:
+        """Fill empty template sections while preserving maintainer-authored prose."""
+        headings = ("Summary", "Agent involvement", "Validation and limitations")
+        for heading in headings:
+            heading_marker = f"## {heading}"
+            pattern = (
+                rf"(?ms)^## {re.escape(heading)}\n"
+                rf"(.*?)(?=\n^## |\Z)"
+            )
+            existing_match = re.search(pattern, existing)
+            generated_match = re.search(pattern, generated)
+            if not existing_match or not generated_match:
+                continue
+            current = re.sub(r"<!--.*?-->", "", existing_match[1], flags=re.S).strip()
+            if current:
+                continue
+            replacement = heading_marker + "\n\n" + generated_match[1].strip() + "\n"
+            existing = (
+                existing[: existing_match.start()]
+                + replacement
+                + existing[existing_match.end() :]
+            )
+        return existing
+
     def publish(self, packet: Packet, review: Review, title: str) -> str:
         """Preflight the PR before pushing or changing its body."""
         prefix = ["gh", "pr"]
@@ -581,6 +605,7 @@ class Closeout:
                     count=1,
                     flags=re.S,
                 ).rstrip()
+            existing = self.fill_template(existing, generated)
 
         self.git("push", "--", self.remote, f"HEAD:refs/heads/{packet.branch}")
         remote = self.git("ls-remote", "--", self.remote, f"refs/heads/{packet.branch}")

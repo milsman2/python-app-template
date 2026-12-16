@@ -226,6 +226,29 @@ def test_prepare_submit_and_retry_preserve_template(workflow):
     assert "<!-- Checks -->" in state["prs"][0]["body"]
 
 
+def test_fill_template_fills_comments_and_preserves_prose(workflow):
+    """Template comments become evidence while maintainer prose remains intact."""
+    tool, _ = workflow
+    existing = (
+        "## Summary\n\n<!-- Describe the change. -->\n\n"
+        "## Agent involvement\n\nCopilot and maintainer.\n\n"
+        "## Validation and limitations\n\n<!-- Checks -->\n"
+    )
+    generated = (
+        "## Summary\n\nRollback summary\n\n<!-- Describe the change. -->\n\n"
+        "## Agent involvement\n\nGenerated agent text.\n\n"
+        "## Validation and limitations\n\n"
+        "- `uv run checks` — passed\n\n"
+        "No additional review limitations recorded.\n\n<!-- Checks -->\n"
+    )
+
+    filled = tool.fill_template(existing, generated)
+
+    assert "## Summary\n\nRollback summary\n\n<!-- Describe the change. -->" in filled
+    assert "Copilot and maintainer." in filled
+    assert "## Validation and limitations\n\n- `uv run checks` — passed" in filled
+
+
 @pytest.mark.parametrize("missing", ["code", "document", "candidate", "findings"])
 def test_incomplete_or_stale_review_blocks_publish(workflow, missing):
     """Reject missing reviews, changed digests and unresolved semantic findings."""
