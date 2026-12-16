@@ -194,12 +194,7 @@ def test_prepare_submit_and_retry_preserve_template(workflow):
     assert "<!-- Motivation -->" in body
     assert "- [ ] Human reviewed complete diff" in body
     assert "`uv run checks` — passed" in body
-    assert "- [x] Full uv checks passed" in body
-    closeout_body = body.split("<!-- closeout:start -->", 1)[1].split(
-        "<!-- closeout:end -->", 1
-    )[0]
-    assert closeout_body.count("\n- [") == 6
-    assert "## Summary\n\n<!-- Motivation -->" in body
+    assert "## Summary\n\nUpdate example\n\n<!-- Motivation -->" in body
     state["prs"][0]["body"] = "Maintainer note\n\n" + body
     state["prs"][0]["body"] = state["prs"][0]["body"].replace(
         "## Summary\n\n<!-- Motivation -->",
@@ -224,21 +219,10 @@ def test_prepare_submit_and_retry_preserve_template(workflow):
     assert len(state["prs"]) == 1
     assert state["prs"][0]["body"].startswith("Maintainer note")
     assert (
-        "## Summary\n\nUpdate example\n\n<!-- Motivation -->"
-        not in state["prs"][0]["body"]
+        "## Summary\n\nUpdate example\n\n<!-- Motivation -->" in state["prs"][0]["body"]
     )
-    assert (
-        "## Agent involvement\n\n"
-        "Copilot performed explicit local code and documentation review;"
-        not in state["prs"][0]["body"]
-    )
-    assert (
-        "## Validation and limitations\n\n"
-        "- `uv run checks` — passed\n"
-        "- `uv run checks` — passed\n\n"
-        "No additional review limitations recorded.\n\n<!-- Checks -->"
-        not in state["prs"][0]["body"]
-    )
+    assert "<!-- closeout:start -->" not in state["prs"][0]["body"]
+    assert "<!-- closeout:end -->" not in state["prs"][0]["body"]
     assert "<!-- Checks -->" in state["prs"][0]["body"]
 
 

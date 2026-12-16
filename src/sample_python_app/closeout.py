@@ -516,7 +516,7 @@ class Closeout:
         raise CloseoutError("Missing/ambiguous PR template; select one in repository.")
 
     def body(self, packet: Packet, review: Review, title: str) -> str:
-        """Keep generated evidence in a compact, managed block after the template."""
+        """Keep the template and fill its review sections with closeout evidence."""
         commands = "\n".join(
             f"- `{' '.join(result.argv)}` — "
             f"{'passed' if result.returncode == 0 else 'failed'}"
@@ -526,68 +526,22 @@ class Closeout:
         )
         limitations = "\n".join(f"- {item}" for item in review.limitations)
         template = self.template().rstrip()
-        return (
-            template
-            + f"\n\n{START}\n## Closeout evidence\n\n"
-            + f"Summary: {title}\n"
-            + "Agent involvement: explicit local code and documentation review; "
-            + "not independent human approval.\n"
-            + f"Base: `{packet.base}`; head: `{packet.committed_head}`.\n\n"
-            + commands
-            + "\n\n"
-            + "- [x] Latest observed main incorporated\n"
-            + "- [x] Full uv checks passed on the reviewed candidate\n"
-            + "- [x] Local CodeGraph context and code review completed\n"
-            + "- [x] Markdown inventory and AGENTS.md review completed\n"
-            + "- [x] Selected changes committed and pushed normally\n"
-            + "- [ ] Independent human approval and merge\n\n"
-            + "Limitations:\n"
-            + (limitations or "- No additional review limitations recorded.")
-            + "\n- Feature-branch pushes can trigger image publishing; "
-            + "closeout does not bypass review rules or merge.\n"
-            + f"{END}\n"
-        )
-
-    def remove_legacy_details(self, existing: str) -> str:
-        """Remove exact generated details duplicated outside an older managed block."""
-        if START not in existing or END not in existing:
-            return existing
-        managed = existing.split(START, 1)[1].split(END, 1)[0]
-        summary = re.search(r"^Summary: (.+)$", managed, re.M)
-        commands = re.search(
-            r"^Base: [^\n]+\n\n(.*?)\n\n- \[x\] Latest observed main incorporated$",
-            managed,
-            re.M | re.S,
-        )
-        limitations = re.search(
-            r"^Limitations:\n(.*?)\n- Feature-branch pushes can trigger "
-            r"image publishing; closeout does not bypass review rules or merge\.$",
-            managed,
-            re.M | re.S,
-        )
-        legacy_limitations = limitations[1].strip() if limitations else ""
-        if legacy_limitations == "- No additional review limitations recorded.":
-            legacy_limitations = "No additional review limitations recorded."
-        details = [
-            ("Summary", summary[1] if summary else ""),
-            (
-                "Agent involvement",
+        details = {
+            "Summary": title,
+            "Agent involvement": (
                 "Copilot performed explicit local code and documentation review; "
-                "independent human approval is still required.",
+                "independent human approval is still required."
             ),
-            (
-                "Validation and limitations",
-                (commands[1].strip() + "\n\n" + legacy_limitations)
-                if commands and legacy_limitations
-                else "",
+            "Validation and limitations": (
+                commands
+                + "\n\n"
+                + (limitations or "No additional review limitations recorded.")
             ),
-        ]
-        for heading, generated in details:
-            if not generated:
-                continue
-            inserted = f"## {heading}\n\n{generated}\n\n"
-            existing = existing.replace(inserted, f"## {heading}\n\n", 1)
-        return existing
+        }
+        for heading, text in details.items():
+            marker = f"## {heading}\n"
+            template = template.replace(marker, marker + "\n" + text + "\n", 1)
+        return template
 
     def publish(self, packet: Packet, review: Review, title: str) -> str:
         """Preflight the PR before pushing or changing its body."""
@@ -620,21 +574,13 @@ class Closeout:
         if prs:
             existing = prs[0]["body"]
             if START in existing and END in existing:
-                existing = self.remove_legacy_details(existing)
-                block = generated[generated.index(START) :]
                 existing = re.sub(
-                    re.escape(START) + r".*?" + re.escape(END),
-                    lambda _: block.rstrip(),
+                    r"\n*\s*" + re.escape(START) + r".*?" + re.escape(END),
+                    "",
                     existing,
                     count=1,
                     flags=re.S,
-                )
-            elif START in existing or END in existing:
-                raise CloseoutError(
-                    "Malformed existing closeout block; repair manually."
-                )
-            else:
-                existing += "\n\n" + generated[generated.index(START) :]
+                ).rstrip()
 
         self.git("push", "--", self.remote, f"HEAD:refs/heads/{packet.branch}")
         remote = self.git("ls-remote", "--", self.remote, f"refs/heads/{packet.branch}")
