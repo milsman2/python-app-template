@@ -48,8 +48,9 @@ behavior needs an execution test, use a separately reviewed test branch or
 isolated test repository with non-production publishing credentials and a caller
 referencing the proposed workflow revision. Test branches can publish to the
 normal registry if checks pass and production credentials are available, so
-publish only to an isolated registry or non-production account. Never run
-untrusted PR code with privileged events or production publishing secrets.
+publish only to an isolated registry or non-production account, even when the
+test branch has an open PR. Never run untrusted PR code with privileged events
+or production publishing secrets.
 
 As of 2026-12-15, a successful PR run reported `lint / ruff-lint` and
 `test / unit-test-coverage`. Before an administrator configures required checks,
@@ -75,10 +76,11 @@ Release eligibility does not guarantee a release: job success and semantic
 release decisions still apply. The image workflow pushes an image **before**
 scanning it. The initial SHA-tagged image is scanned before the GitHub release
 is created. The later version-tagged image is rebuilt and pushed, then scanned
-again before a failed scan is allowed to affect the release result; a failed
-scan does not undo an image push. A reusable call uses the caller's event
-context, so check the caller's event and ref rather than assuming a
-`workflow_call` event name.
+again; only the initial SHA-image scan can block release creation. A failed
+release-image scan fails the pipeline but leaves the version-tagged image and
+GitHub release published. A failed scan does not undo an image push. A reusable
+call uses the caller's event context, so check the caller's event and ref rather
+than assuming a `workflow_call` event name.
 
 These are static checks, not live executions of each event. Fork approval,
 secrets availability, caller permissions, actual required-check names, and
@@ -137,6 +139,10 @@ usage, and budgets. Record only non-sensitive findings and the inspection date.
   generated version commit directly to `main`. Document and test either a
   narrowly scoped release identity with an explicitly audited ruleset bypass or
   a flow that routes the version commit through a reviewed PR.
+- Protecting `main` alone does not gate publishing. Restrict both publishing
+  jobs and Docker Hub credentials or tokens to reviewed refs and environments;
+  test branches and open PRs must not have access to the normal production
+  registry destination or credentials.
 - Restrict bypass to necessary, named administrators or emergency actors; audit
   bypass use and document an emergency procedure. Verify inherited rules and
   any conflicts before enabling the ruleset.

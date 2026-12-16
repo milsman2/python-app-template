@@ -63,7 +63,7 @@ jobs:
   ci-cd:
     uses: milsman2/python-app-template/.github/workflows/ci-cd.yaml@main
     permissions:
-      contents: read
+      contents: write
     secrets: inherit
 ```
 
@@ -72,10 +72,12 @@ The calling repository must provide the `UV_VERSION`, `PYTHON_VERSION`,
 by the pipeline. Docker image publishing additionally requires the inherited
 `DOCKERHUB_TOKEN` secret.
 
-The example is not suitable for PR callers that cannot grant write permissions:
-the nested `release.yaml` reusable workflow requests `contents: write`, even
-when its guard skips release for a PR. For read-only PR validation, call
-`.github/workflows/ruff.yaml` and `.github/workflows/pytest.yaml` directly.
+Use the write-enabled pipeline only for trusted pushes on refs that are eligible
+for a release. GitHub can reject the full reusable pipeline before any job starts
+when the caller grants only `contents: read`, because the nested `release.yaml`
+workflow requests `contents: write`, even though it is guarded for pull requests.
+For read-only PR validation, call `.github/workflows/ruff.yaml` and
+`.github/workflows/pytest.yaml` directly instead.
 
 For local workflow composition, use a relative path instead:
 
@@ -89,7 +91,7 @@ jobs:
 ### Docker Build Safety Features
 - **Multi-arch builds**: Uses Docker Buildx and QEMU for isolated, reproducible builds across amd64 and arm64
 - **Trivy SHA-image scan**: Scans the initial commit-SHA image for critical/high OS and library vulnerabilities after push and before GitHub release creation
-- **Trivy release-image scan**: Rebuilds and pushes the version-tagged image after semantic release, then scans it again; a failed scan does not undo the push
+- **Trivy release-image scan**: Rebuilds and pushes the version-tagged image after semantic release, then scans it again; a failure fails the pipeline but does not undo the already-published image or GitHub release
 - **Buildx isolation**: Ensures builds are run in a clean environment, reducing risk of contamination
 - **Secrets management**: DockerHub credentials and other secrets are handled securely via GitHub Actions
 - **Minimal base image**: Dockerfile uses slim Python base for reduced attack surface
